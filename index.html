@@ -45,9 +45,9 @@
         #best-score { color: #38bdf8; }
         #board {
             display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px;
-            background: #0b0d11; padding: 8px; border-radius: 18px; border: 1px solid #2e3442;
+            background: #0b0d11; padding: 7px; border-radius: 18px; border: 1px solid #2e3442;
             box-shadow: inset 0 4px 12px rgba(0,0,0,0.8), 0 18px 40px rgba(0, 0, 0, 0.75);
-            width: 94vw; max-width: 410px; height: 94vw; max-height: 410px; z-index: 2;
+            width: 95vw; max-width: 416px; height: 95vw; max-height: 416px; z-index: 2;
         }
         .tile {
             background: #14171f;
@@ -57,12 +57,12 @@
             border-right: 1px solid rgba(0, 0, 0, 0.5);
             border-bottom: 2px solid rgba(0, 0, 0, 0.7);
             box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
-            display: flex; align-items: center; justify-content: center; padding: 2px;
+            display: flex; align-items: center; justify-content: center; padding: 0;
             cursor: pointer; transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s, border-color 0.2s;
             overflow: hidden;
         }
         .tile img {
-            width: 100%; height: 100%; object-fit: contain; border-radius: 8px;
+            width: 100%; height: 100%; object-fit: cover; border-radius: 9px;
             pointer-events: none; transition: transform 0.2s, opacity 0.2s;
         }
         .tile.selected {
@@ -70,7 +70,7 @@
             box-shadow: 0 8px 18px rgba(255, 183, 3, 0.55), inset 0 0 8px rgba(255, 183, 3, 0.4);
             z-index: 3;
         }
-        .tile.matched img { transform: scale(0.1); opacity: 0; }
+        .tile.matched img { transform: scale(0.1) !important; opacity: 0; }
         .btn-restart {
             margin-top: 16px; padding: 12px 32px; font-size: 16px; font-weight: 800; color: #12141a;
             background: linear-gradient(180deg, #ffd166 0%, #f77f00 100%);
@@ -189,33 +189,51 @@
         window.addEventListener('resize', resizeFw); resizeFw();
 
         function launchFireworks() {
-            const colors = ['#ffb703', '#fb8500', '#ef4444', '#38bdf8', '#22c55e', '#f472b6', '#ffffff'];
+            const sparkColors = ['#ffffff', '#fffbeb', '#fef08a', '#ffd166', '#ffb703', '#f59e0b'];
             for (let b = 0; b < 3; b++) {
-                const cx = fwCanvas.width * (0.25 + Math.random() * 0.5);
-                const cy = fwCanvas.height * (0.2 + Math.random() * 0.45);
-                for (let i = 0; i < 38; i++) {
-                    const angle = (Math.PI * 2 * i) / 38 + (Math.random() - 0.5) * 0.2;
-                    const speed = 2.5 + Math.random() * 5.5;
-                    particles.push({
-                        x: cx, y: cy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-                        alpha: 1, color: colors[Math.floor(Math.random() * colors.length)],
-                        size: 2.5 + Math.random() * 2.5
-                    });
-                }
+                setTimeout(() => {
+                    const cx = fwCanvas.width * (0.25 + Math.random() * 0.5);
+                    const cy = fwCanvas.height * (0.22 + Math.random() * 0.42);
+                    for (let i = 0; i < 65; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const speed = 1.5 + Math.random() * 7.5;
+                        particles.push({
+                            x: cx, y: cy, px: cx, py: cy,
+                            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                            alpha: 1, decay: 0.014 + Math.random() * 0.016,
+                            color: sparkColors[Math.floor(Math.random() * sparkColors.length)],
+                            size: 1.4 + Math.random() * 2.2
+                        });
+                    }
+                    if (!fwRunning) { fwRunning = true; animateFw(); }
+                }, b * 140);
             }
-            if (!fwRunning) { fwRunning = true; animateFw(); }
         }
 
         function animateFw() {
             fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+            fwCtx.save();
+            fwCtx.globalCompositeOperation = 'lighter';
             for (let i = particles.length - 1; i >= 0; i--) {
                 const p = particles[i];
-                p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.vx *= 0.97; p.alpha -= 0.022;
+                p.px = p.x; p.py = p.y;
+                p.x += p.vx; p.y += p.vy;
+                p.vy += 0.14; p.vx *= 0.96; p.vy *= 0.96;
+                p.alpha -= p.decay;
                 if (p.alpha <= 0) { particles.splice(i, 1); continue; }
-                fwCtx.globalAlpha = p.alpha; fwCtx.fillStyle = p.color;
-                fwCtx.beginPath(); fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2); fwCtx.fill();
+                const flicker = Math.random() > 0.25 ? 1 : 0.25;
+                fwCtx.globalAlpha = Math.max(0, p.alpha * flicker);
+                fwCtx.strokeStyle = p.color;
+                fwCtx.lineWidth = p.size;
+                fwCtx.lineCap = 'round';
+                fwCtx.shadowBlur = 10;
+                fwCtx.shadowColor = '#ffb703';
+                fwCtx.beginPath();
+                fwCtx.moveTo(p.px, p.py);
+                fwCtx.lineTo(p.x, p.y);
+                fwCtx.stroke();
             }
-            fwCtx.globalAlpha = 1;
+            fwCtx.restore();
             if (particles.length > 0) requestAnimationFrame(animateFw);
             else fwRunning = false;
         }
@@ -226,12 +244,12 @@
         bestDisplay.innerText = bestScore;
 
         const sprites = {
-            moto1: `<img src="moto1.png">`,
-            moto2: `<img src="moto2.png">`,
-            moto3: `<img src="moto3.png">`,
-            moto4: `<img src="moto4.png">`,
-            moto5: `<img src="moto5.png">`,
-            moto6: `<img src="moto6.png">`
+            moto1: `<img src="moto1.png" style="transform: scale(1.06);">`,
+            moto2: `<img src="moto2.png" style="transform: scale(1.32);">`,
+            moto3: `<img src="moto3.png" style="transform: scale(1.02);">`,
+            moto4: `<img src="moto4.png" style="transform: scale(1.36);">`,
+            moto5: `<img src="moto5.png" style="transform: scale(1.32);">`,
+            moto6: `<img src="moto6.png" style="transform: scale(1.22);">`
         };
 
         const itemKeys = Object.keys(sprites);
