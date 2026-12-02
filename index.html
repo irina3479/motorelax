@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Мото-Релакс: Три в ряд</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #1e2024 0%, #2c313a 100%);
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        h1 {
+            margin: 0 0 8px 0;
+            font-size: 24px;
+            letter-spacing: 1px;
+            color: #ffb703;
+        }
+        .score-box {
+            font-size: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 8px 24px;
+            border-radius: 20px;
+            display: inline-block;
+            font-weight: bold;
+        }
+        #board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 4px;
+            background: #141619;
+            padding: 8px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 92vw;
+            max-width: 400px;
+            height: 92vw;
+            max-height: 400px;
+        }
+        .tile {
+            background: #2b303a;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(22px, 6vw, 32px);
+            cursor: pointer;
+            transition: transform 0.15s ease, background-color 0.2s;
+        }
+        .tile.selected {
+            background: #fb8500;
+            transform: scale(1.1);
+            box-shadow: 0 0 10px #ffb703;
+        }
+        .btn-restart {
+            margin-top: 20px;
+            padding: 12px 28px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #141619;
+            background: #ffb703;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-restart:active {
+            transform: scale(0.96);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🏍️ МОТО-РЕЛАКС</h1>
+        <div class="score-box">Очки: <span id="score">0</span></div>
+    </div>
+
+    <div id="board"></div>
+
+    <button class="btn-restart" onclick="initGame()">Перемешать поле</button>
+
+    <script>
+        // Инициализация Telegram Mini App
+        if (window.Telegram && window.Telegram.WebApp) {
+            window.Telegram.WebApp.ready();
+            window.Telegram.WebApp.expand();
+        }
+
+        const width = 8;
+        const board = document.getElementById('board');
+        const scoreDisplay = document.getElementById('score');
+        
+        // Набор фишек (мотоциклы и атрибутика)
+        const items = ['🏍️', '🛵', '🏁', '⛽', '🔧', '🪖'];
+        
+        let squares = [];
+        let score = 0;
+        let selectedTile = null;
+        let isProcessing = false;
+
+        function initGame() {
+            board.innerHTML = '';
+            squares = [];
+            score = 0;
+            scoreDisplay.innerText = score;
+            selectedTile = null;
+
+            for (let i = 0; i < width * width; i++) {
+                const tile = document.createElement('div');
+                tile.classList.add('tile');
+                tile.setAttribute('data-id', i);
+                
+                // Генерируем фишку без стартовых совпадений
+                let randomItem;
+                do {
+                    randomItem = items[Math.floor(Math.random() * items.length)];
+                } while (
+                    (i % width >= 2 && squares[i - 1].innerText === randomItem && squares[i - 2].innerText === randomItem) ||
+                    (i >= width * 2 && squares[i - width].innerText === randomItem && squares[i - width * 2].innerText === randomItem)
+                );
+
+                tile.innerText = randomItem;
+                tile.addEventListener('click', () => handleTileClick(tile));
+                board.appendChild(tile);
+                squares.push(tile);
+            }
+        }
+
+        function handleTileClick(tile) {
+            if (isProcessing) return;
+
+            if (!selectedTile) {
+                selectedTile = tile;
+                tile.classList.add('selected');
+            } else if (selectedTile === tile) {
+                tile.classList.remove('selected');
+                selectedTile = null;
+            } else {
+                const id1 = parseInt(selectedTile.getAttribute('data-id'));
+                const id2 = parseInt(tile.getAttribute('data-id'));
+
+                // Проверка, что клетки соседние (вверх, вниз, влево, вправо)
+                const isAdjacent = (
+                    (id2 === id1 - 1 && id1 % width !== 0) ||
+                    (id2 === id1 + 1 && id2 % width !== 0) ||
+                    (id2 === id1 - width) ||
+                    (id2 === id1 + width)
+                );
+
+                selectedTile.classList.remove('selected');
+
+                if (isAdjacent) {
+                    swapTiles(selectedTile, tile);
+                } else {
+                    selectedTile = tile;
+                    tile.classList.add('selected');
+                    return;
+                }
+                selectedTile = null;
+            }
+        }
+
+        async function swapTiles(tile1, tile2) {
+            isProcessing = true;
+            const temp = tile1.innerText;
+            tile1.innerText = tile2.innerText;
+            tile2.innerText = temp;
+
+            await sleep(200);
+
+            if (!checkMatches()) {
+                // Если совпадений нет — возвращаем фишки обратно
+                tile2.innerText = tile1.innerText;
+                tile1.innerText = temp;
+                isProcessing = false;
+            } else {
+                await processBoard();
+            }
+        }
+
+        function checkMatches() {
+            let hasMatch = false;
+            let toClear = new Set();
+
+            // Проверка горизонталей
+            for (let r = 0; r < width; r++) {
+                for (let c = 0; c < width - 2; c++) {
+                    let i = r * width + c;
+                    let val = squares[i].innerText;
+                    if (val && val === squares[i+1].innerText && val === squares[i+2].innerText) {
+                        toClear.add(i);
+                        toClear.add(i+1);
+                        toClear.add(i+2);
+                        hasMatch = true;
+                    }
+                }
+            }
+
+            // Проверка вертикалей
+            for (let c = 0; c < width; c++) {
+                for (let r = 0; r < width - 2; r++) {
+                    let i = r * width + c;
+                    let val = squares[i].innerText;
+                    if (val && val === squares[i+width].innerText && val === squares[i+width*2].innerText) {
+                        toClear.add(i);
+                        toClear.add(i+width);
+                        toClear.add(i+width*2);
+                        hasMatch = true;
+                    }
+                }
+            }
+
+            if (hasMatch) {
+                score += toClear.size * 10;
+                scoreDisplay.innerText = score;
+                toClear.forEach(idx => squares[idx].innerText = '');
+            }
+
+            return hasMatch;
+        }
+
+        async function processBoard() {
+            while (true) {
+                await sleep(200);
+                dropTiles();
+                await sleep(200);
+                if (!checkMatches()) break;
+            }
+            isProcessing = false;
+        }
+
+        function dropTiles() {
+            for (let c = 0; c < width; c++) {
+                let emptySlots = 0;
+                for (let r = width - 1; r >= 0; r--) {
+                    let idx = r * width + c;
+                    if (squares[idx].innerText === '') {
+                        emptySlots++;
+                    } else if (emptySlots > 0) {
+                        squares[(r + emptySlots) * width + c].innerText = squares[idx].innerText;
+                        squares[idx].innerText = '';
+                    }
+                }
+                for (let r = 0; r < emptySlots; r++) {
+                    squares[r * width + c].innerText = items[Math.floor(Math.random() * items.length)];
+                }
+            }
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
